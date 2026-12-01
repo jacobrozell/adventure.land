@@ -141,6 +141,13 @@ function nearest_safe_mob(ev) {
 	return best;
 }
 
+// A follower who lost the leader walks back instead of fighting alone.
+function stray_spot(ev) {
+	if (is_leader() || ev || !STATE.hunt.map || Date.now() - (STATE.hunt.at || 0) > 15000) return null;
+	if (get_player(CONFIG.LEADER)) return null;
+	return { map: STATE.hunt.map, x: STATE.hunt.x, y: STATE.hunt.y };
+}
+
 function shared_target(ev) {
 	if (is_leader()) return leader_pick(ev);
 
@@ -493,7 +500,8 @@ async function fighter_tick() {
 
 	if (character.esize > 0) loot();
 
-	var target = shared_target(ev);
+	var stray = stray_spot(ev);
+	var target = stray ? null : shared_target(ev);
 	if (check_stuck_target(target)) target = null;
 	if (is_leader()) await publish_focus(target);
 
@@ -503,6 +511,11 @@ async function fighter_tick() {
 	else if (character.ctype === "ranger") await ranger_tick(target);
 	else if (character.ctype === "mage") await mage_tick(target);
 
+	if (stray) {
+		set_message("Regroup");
+		await go_to(stray, 100);
+		return;
+	}
 	if (try_retreat()) return;
 
 	if (!target) {

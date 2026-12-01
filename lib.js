@@ -265,6 +265,7 @@ function register_cm_handlers() {
 			STATE.hunt.map = msg.map || null;
 			STATE.hunt.x = msg.x || 0;
 			STATE.hunt.y = msg.y || 0;
+			STATE.hunt.at = Date.now();
 			if (STATE.hunt.phase !== "fight") STATE.focus.id = null;
 		} else if (msg.task === "down" && msg.who === data.name) {
 			record_death(msg.who, msg.farm);
