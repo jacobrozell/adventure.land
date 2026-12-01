@@ -31,6 +31,8 @@ var STATE = {
 	next_event_join: 0,
 	skip_compound: {},
 	skip_upgrade: {},
+	skip_entities: {},
+	target_watch: { id: null, hp: 0, since: 0 },
 	attempt: "squigtoad"
 };
 
@@ -92,7 +94,11 @@ async function try_skill(name, target, extra) {
 	if (!def || is_on_cooldown(name)) return false;
 	if (def.level && character.level < def.level) return false;
 	if (def.mp && character.mp < def.mp) return false;
-	if (target && !Array.isArray(target) && typeof target === "object" && !is_in_range(target, name)) return false;
+	if (target && !Array.isArray(target) && typeof target === "object") {
+		if (def.monsters === false && target.type === "monster") return false;
+		if (def.target === "player" && target.type !== "character") return false;
+		if (!is_in_range(target, name)) return false;
+	}
 	try {
 		await use_skill(name, target, extra);
 		return true;
@@ -164,6 +170,9 @@ function hunt_too_hard(id) {
 	if (!def) return true;
 	if ((def.attack || 0) > CONFIG.HUNT.max_attack) return true;
 	if ((def.hp || 0) > CONFIG.HUNT.max_hp) return true;
+	if ((def.evasion || 0) > (CONFIG.HUNT.max_evasion || 75)) return true;
+	if ((def.dreturn || 0) > (CONFIG.HUNT.max_dreturn || 50)) return true;
+	if (def.immune) return true;
 	return false;
 }
 

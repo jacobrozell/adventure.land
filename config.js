@@ -19,8 +19,10 @@ var CONFIG = {
 		enabled: true,
 		max_attack: 500,
 		max_hp: 120000,
+		max_evasion: 75,
+		max_dreturn: 50,
 		blacklist: [
-			"porcupine", "mvampire", "phoenix", "jr", "greenjr",
+			"frog", "porcupine", "mvampire", "phoenix", "jr", "greenjr",
 			"franky", "icegolem", "crabxx", "snowman",
 			"grinch", "booboo", "stompy", "skeletor",
 			"dknight2", "bscorpion"

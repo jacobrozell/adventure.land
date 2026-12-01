@@ -1,9 +1,41 @@
 // CODE slot: "combat"
 // Fighter AI: monsterhunt sync, peel-first targeting, class rotations, kiting, merchant handoff.
 
+function entity_skipped(id) {
+	return !!(id && STATE.skip_entities[id] && Date.now() < STATE.skip_entities[id]);
+}
+
 function free_or_ours(monster) {
 	if (!monster || monster.dead || monster.visible === false) return false;
+	if (entity_skipped(monster.id)) return false;
 	return !monster.target || party_has(monster.target) || monster.target === character.name;
+}
+
+function check_stuck_target(target) {
+	if (!target) {
+		STATE.target_watch.id = null;
+		return false;
+	}
+	var now = Date.now();
+	if (STATE.target_watch.id !== target.id) {
+		STATE.target_watch = { id: target.id, hp: target.hp, since: now };
+		return false;
+	}
+	if (target.hp < STATE.target_watch.hp) {
+		STATE.target_watch.hp = target.hp;
+		STATE.target_watch.since = now;
+		return false;
+	}
+	// If target hasn't lost any HP after 15s while in range, skip it for 60s
+	if (is_in_range(target) && now - STATE.target_watch.since > 15000) {
+		STATE.skip_entities[target.id] = now + 60000;
+		STATE.target_watch.id = null;
+		STATE.focus.id = null;
+		change_target(null);
+		note("Skipping unkillable/evading " + target.mtype);
+		return true;
+	}
+	return false;
 }
 
 function matches_farm(monster, ev) {
@@ -195,10 +227,11 @@ async function priest_tick(target) {
 		}
 	}
 
-	// Absorb aggro if ally is critical and priest is healthy
+	// Absorb aggro if ally is critical, has aggro, and priest is healthy
 	if (lowest && lowest !== character &&
 		lowest.hp / lowest.max_hp < CONFIG.COMBAT.priest_absorb_ratio &&
-		character.hp / character.max_hp > 0.70) {
+		character.hp / character.max_hp > 0.70 &&
+		get_nearest_monster({ target: lowest.name })) {
 		await try_skill("absorb", lowest);
 	}
 
@@ -217,7 +250,7 @@ async function priest_tick(target) {
 		} catch (error) {}
 	}
 
-	if (target && free_or_ours(target) && target.hp > 1500) {
+	if (target && free_or_ours(target) && target.hp > 1500 && !(target.s && target.s.cursed)) {
 		await try_skill("curse", target);
 	}
 	return healed;
@@ -239,12 +272,17 @@ async function warrior_tick(target) {
 
 async function ranger_tick(target) {
 	if (!target) return;
-	if (target.hp > 1500) await try_skill("huntersmark", target);
+	if (target.hp > 1500 && !(target.s && target.s.marked)) {
+		await try_skill("huntersmark", target);
+	}
 	var poison_slot = locate_item("poison");
-	if (poison_slot !== -1 && target.hp > 1500) await try_skill("poisonarrow", target, poison_slot);
-	if ((target.armor || 0) > 80) await try_skill("piercingshot", target);
+	if (poison_slot !== -1 && target.hp > 1500 && !(target.s && target.s.poisoned)) {
+		await try_skill("poisonarrow", target, poison_slot);
+	}
+	if ((target.armor || 0) > 250 && !is_on_cooldown("attack")) {
+		await try_skill("piercingshot", target);
+	}
 	if (target.hp > 2000) await try_skill("supershot", target);
-	if (target.hp > 3000) await try_skill("4fingers", target);
 }
 
 async function mage_tick(target) {
@@ -416,6 +454,7 @@ async function fighter_tick() {
 	if (character.esize > 0) loot();
 
 	var target = shared_target(ev);
+	if (check_stuck_target(target)) target = null;
 	if (is_leader()) await publish_focus(target);
 
 	var healed = false;
