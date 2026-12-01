@@ -122,9 +122,10 @@ var CONFIG = {
 	// Priority-ordered live events (checked via parent.S)
 	EVENTS: [
 		{ name: "goobrawl", enabled: true, join: true, any_mob: true },
-		{ name: "snowman", enabled: true, join: false },
-		{ name: "pinkgoo", enabled: true, join: false },
-		{ name: "wabbit", enabled: true, join: false },
+		// Snowman is immune (1 dmg/hit) and sits among aggressive arctic bees in winterland.
+		{ name: "snowman", enabled: false, join: false },
+		{ name: "pinkgoo", enabled: false, join: false },
+		{ name: "wabbit", enabled: false, join: false },
 		{ name: "crabxx", enabled: false, join: false },
 		{ name: "franky", enabled: false, join: true },
 		{ name: "icegolem", enabled: false, join: true },
