@@ -5,19 +5,27 @@ var CONFIG = {
 	PARTY: ["Magra", "Draxious", "Sacerdos", "Athelos"],
 	FIGHTERS: ["Magra", "Draxious", "Sacerdos"],
 	LEADER: "Draxious",
+	HEALER: "Sacerdos",
 	MERCHANT: "Athelos",
+	// Merchant walks to fighters with pots. Off: Athelos (1.6k HP) dies at farm spots.
+	MERCHANT_TRIPS: false,
 	ROOT: "Magra",
 	MAIN_SLOT: "auto_main",
 	AUTO_START: true,
 
 	TOWN: { x: -75, y: 18, map: "main" },
 
-	// Fallback farm order if a mob causes 3 party deaths in 3 minutes
-	FARM_LADDER: ["boar", "iceroamer", "squigtoad"],
+	// Low-damage, non-social mobs on main. Steps down after 2 party deaths in 5 minutes.
+	FARM_LADDER: ["scorpion", "spider", "crabx"],
 
 	HUNT: {
 		enabled: true,
-		max_attack: 500,
+		// Daisy hunts are only fought when the mob is on this list; otherwise the party farms the ladder.
+		allow: [
+			"scorpion", "spider", "crabx", "crab", "tortoise", "squigtoad", "squig",
+			"goo", "bee", "snake", "poisio", "croc", "armadillo"
+		],
+		max_attack: 150,
 		max_hp: 120000,
 		max_evasion: 75,
 		max_dreturn: 50,
@@ -46,7 +54,13 @@ var CONFIG = {
 	},
 
 	COMBAT: {
-		kite_hp_ratio: 0.45,
+		retreat_hp_ratio: 0.40,
+		warrior_retreat_hp_ratio: 0.25,
+		// Leader only pulls a new mob when the healer is alive and this close.
+		regroup_radius: 300,
+		// Never pull a mob standing this close to one of these.
+		danger: ["bigbird", "boar", "mole", "wolf", "wolfie", "stompy", "porcupine"],
+		danger_radius: 220,
 		priest_heal_ratio: 0.82,
 		priest_party_heal_ratio: 0.60,
 		priest_absorb_ratio: 0.40,

@@ -166,6 +166,7 @@ function same_realm(sn) {
 
 function hunt_too_hard(id) {
 	if (!id || CONFIG.HUNT.blacklist.indexOf(id) !== -1) return true;
+	if (CONFIG.HUNT.allow && CONFIG.HUNT.allow.indexOf(id) === -1) return true;
 	var def = G.monsters && G.monsters[id];
 	if (!def) return true;
 	if ((def.attack || 0) > CONFIG.HUNT.max_attack) return true;
@@ -204,14 +205,14 @@ function record_death(name, farm) {
 	if (!is_fighter(name)) return;
 	var now = Date.now();
 	STATE.deaths[name] = { at: now, farm: farm || chosen_farm() };
-	var recent = [];
+	var blamed = STATE.deaths[name].farm;
+	var recent = 0;
 	for (var i = 0; i < CONFIG.FIGHTERS.length; i++) {
 		var row = STATE.deaths[CONFIG.FIGHTERS[i]];
-		if (row && now - row.at < 180000) recent.push(row);
+		if (row && row.farm === blamed && now - row.at < 300000) recent++;
 	}
-	if (recent.length < CONFIG.FIGHTERS.length) return;
-	var blamed = recent[recent.length - 1].farm;
-	STATE.avoided[blamed] = now + 600000;
+	if (recent < 2) return;
+	STATE.avoided[blamed] = now + 1800000;
 	STATE.deaths = {};
 	STATE.focus.id = null;
 	note("Backing off from " + blamed);

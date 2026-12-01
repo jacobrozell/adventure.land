@@ -94,14 +94,51 @@ function leader_pick(ev) {
 		return aggro;
 	}
 
-	var filter = { path_check: true, no_target: true };
-	if (ev && !ev.cfg.any_mob) filter.type = ev.name;
-	else if (!ev) filter.type = chosen_farm();
-
-	var nearest = get_nearest_monster(filter);
-	if (!nearest || !free_or_ours(nearest)) return null;
+	if (!healer_ready()) return null;
+	var nearest = nearest_safe_mob(ev);
+	if (!nearest) return null;
 	change_target(nearest);
 	return nearest;
+}
+
+function healer_ready() {
+	if (character.name === CONFIG.HEALER) return true;
+	var healer = get_player(CONFIG.HEALER);
+	if (!healer || healer.rip) return false;
+	if (healer.hp < healer.max_hp * 0.6 || healer.mp < healer.max_mp * 0.3) return false;
+	return distance(character, healer) <= CONFIG.COMBAT.regroup_radius;
+}
+
+function near_danger(monster) {
+	for (var id in parent.entities) {
+		var other = parent.entities[id];
+		if (!other || other.type !== "monster" || other.dead || other === monster) continue;
+		if (CONFIG.COMBAT.danger.indexOf(other.mtype) === -1) continue;
+		if (distance(other, monster) < CONFIG.COMBAT.danger_radius) return true;
+	}
+	return false;
+}
+
+function nearest_safe_mob(ev) {
+	var type = null;
+	if (ev && !ev.cfg.any_mob) type = ev.name;
+	else if (!ev) type = chosen_farm();
+	var best = null;
+	var best_d = 999999;
+	for (var id in parent.entities) {
+		var m = parent.entities[id];
+		if (!m || m.type !== "monster" || m.dead || !m.visible) continue;
+		if (type && m.mtype !== type) continue;
+		if (!type && CONFIG.COMBAT.danger.indexOf(m.mtype) !== -1) continue;
+		if (m.target || entity_skipped(m.id)) continue;
+		if (!can_move_to(m) || near_danger(m)) continue;
+		var d = distance(character, m);
+		if (d < best_d) {
+			best_d = d;
+			best = m;
+		}
+	}
+	return best;
 }
 
 function shared_target(ev) {
@@ -124,10 +161,8 @@ function shared_target(ev) {
 		return aggro;
 	}
 	if (STATE.hunt.phase === "turnin" || ev) {
-		var filter = { path_check: true, no_target: true };
-		if (ev && !ev.cfg.any_mob) filter.type = ev.name;
-		var local = get_nearest_monster(filter);
-		if (local && free_or_ours(local)) {
+		var local = nearest_safe_mob(ev);
+		if (local) {
 			change_target(local);
 			return local;
 		}
@@ -309,24 +344,30 @@ async function mage_tick(target) {
 	}
 }
 
-// --- Kiting ---
+// --- Retreat ---
 
-function try_kite_away() {
-	if (character.ctype === "warrior") return false;
-	if (character.hp / character.max_hp >= CONFIG.COMBAT.kite_hp_ratio) return false;
+function try_retreat() {
+	var ratio = character.ctype === "warrior" ? CONFIG.COMBAT.warrior_retreat_hp_ratio : CONFIG.COMBAT.retreat_hp_ratio;
+	if (character.hp / character.max_hp >= ratio) return false;
 	var threat = get_nearest_monster({ target: character.name });
-	if (!threat || distance(character, threat) > 130) return false;
-	var dx = character.x - threat.x;
-	var dy = character.y - threat.y;
-	var len = Math.hypot(dx, dy) || 1;
-	var nx = character.x + (dx / len) * 90;
-	var ny = character.y + (dy / len) * 90;
-	if (can_move_to(nx, ny)) {
-		set_message("Kite");
-		move(nx, ny);
-		return true;
+	if (!threat) return false;
+
+	var healer = character.name === CONFIG.HEALER ? null : get_player(CONFIG.HEALER);
+	var nx, ny;
+	if (healer && !healer.rip && distance(character, healer) > 60 && distance(threat, healer) > 80) {
+		nx = healer.x;
+		ny = healer.y;
+	} else {
+		var dx = character.x - threat.x;
+		var dy = character.y - threat.y;
+		var len = Math.hypot(dx, dy) || 1;
+		nx = character.x + (dx / len) * 150;
+		ny = character.y + (dy / len) * 150;
 	}
-	return false;
+	if (!can_move_to(nx, ny)) return false;
+	set_message("Retreat");
+	move(nx, ny);
+	return true;
 }
 
 // --- Merchant Coordination & Fallback Supply ---
@@ -377,8 +418,7 @@ async function handoff_to_merchant() {
 }
 
 async function fighter_emergency_supply(ev) {
-	// Only run solo supply if merchant hasn't pinged in 90s
-	if (Date.now() - STATE.merchant_seen_at < 90000) return false;
+	if (CONFIG.MERCHANT_TRIPS && Date.now() - STATE.merchant_seen_at < 90000) return false;
 	if (Date.now() < STATE.next_supply) return false;
 
 	var low_pots = quantity(CONFIG.POTS.hp) < CONFIG.POTS.fighter_critical ||
@@ -463,7 +503,7 @@ async function fighter_tick() {
 	else if (character.ctype === "ranger") await ranger_tick(target);
 	else if (character.ctype === "mage") await mage_tick(target);
 
-	if (try_kite_away()) return;
+	if (try_retreat()) return;
 
 	if (!target) {
 		var farm_type = chosen_farm();

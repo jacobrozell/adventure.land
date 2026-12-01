@@ -427,7 +427,7 @@ async function merchant_tick() {
 	if (await merchant_compound()) return;
 
 	// 2. Service fighters (deliver pots, buff mluck, pick up loot/gold)
-	var needy = fighters_needing_service();
+	var needy = CONFIG.MERCHANT_TRIPS ? fighters_needing_service() : [];
 	if (needy.length > 0 && character.esize >= 6) {
 		await service_fighters(needy);
 		return;
